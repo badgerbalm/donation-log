@@ -56,6 +56,11 @@ function setConnectionStatus(message) {
   document.querySelectorAll('.connection-status').forEach(node => { node.textContent = message; });
 }
 
+function setMenuSignInVisible(visible) {
+  const button = document.querySelector('#menu-sign-in');
+  if (button) button.hidden = !visible;
+}
+
 async function startDonationSignIn() {
   const buttons = [...document.querySelectorAll('.connect-google')];
   buttons.forEach(button => { button.disabled = true; });
@@ -1184,12 +1189,14 @@ async function refreshVisits(showHistoryStatus=true) {
     visitsLoadState='loaded';
     visitsLoadError='';
     document.querySelector('#connection-help').hidden=true;
+    setMenuSignInVisible(false);
     if(showHistoryStatus) historyStatus.textContent='History refreshed: '+records.length+' visits loaded.';
   } catch(error) {
     visitsLoadState='error';
     visitsLoadError=error.message;
     historyStatus.textContent=error.message;
     document.querySelector('#connection-help').hidden=false;
+    setMenuSignInVisible(true);
     renderLastVisitSummary();
   }
   drawReport();
@@ -1201,6 +1208,7 @@ document.querySelectorAll('.connect-google').forEach(button => button.addEventLi
   } catch (error) {
     setConnectionStatus(error.message);
   }
+  setMenuSignInVisible(!savedSession());
   if (!savedSession()) {
     visitsLoadState='error';
     visitsLoadError='Sign in to Donation Log to load your private visits.';
