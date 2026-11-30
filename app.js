@@ -61,6 +61,51 @@ function setMenuSignInVisible(visible) {
   if (button) button.hidden = !visible;
 }
 
+function setMenuBackupVisible(visible) {
+  const button = document.querySelector('#menu-export-backup');
+  if (button) button.hidden = !visible;
+}
+
+async function downloadDonationBackup() {
+  const button = document.querySelector('#menu-export-backup');
+  const status = document.querySelector('#backup-status');
+  if (button) button.disabled = true;
+  if (status) {
+    status.hidden = false;
+    status.textContent = 'Preparing your private backup…';
+  }
+  try {
+    const [visitsResponse, medicationsResponse] = await Promise.all([
+      apiRequest('/visits'),
+      apiRequest('/medications')
+    ]);
+    const [visitData, medicationData] = await Promise.all([
+      visitsResponse.json(),
+      medicationsResponse.json()
+    ]);
+    const records = Array.isArray(visitData.records) ? visitData.records : [];
+    const medications = Array.isArray(medicationData.events) ? medicationData.events : [];
+    if (records.length === 0) {
+      throw new Error('The server returned no visits. No backup file was downloaded.');
+    }
+    const backup = { version: 1, records, medications };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'donation-backup.json';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (status) status.textContent = 'Backup downloaded: ' + records.length + ' visits and ' + medications.length + ' medication records.';
+  } catch (error) {
+    if (status) status.textContent = error.message || 'Could not download your backup.';
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 async function startDonationSignIn() {
   const buttons = [...document.querySelectorAll('.connect-google')];
   buttons.forEach(button => { button.disabled = true; });
@@ -1190,6 +1235,7 @@ async function refreshVisits(showHistoryStatus=true) {
     visitsLoadError='';
     document.querySelector('#connection-help').hidden=true;
     setMenuSignInVisible(false);
+    setMenuBackupVisible(true);
     if(showHistoryStatus) historyStatus.textContent='History refreshed: '+records.length+' visits loaded.';
   } catch(error) {
     visitsLoadState='error';
@@ -1197,11 +1243,13 @@ async function refreshVisits(showHistoryStatus=true) {
     historyStatus.textContent=error.message;
     document.querySelector('#connection-help').hidden=false;
     setMenuSignInVisible(true);
+    setMenuBackupVisible(false);
     renderLastVisitSummary();
   }
   drawReport();
 }
 document.querySelectorAll('.connect-google').forEach(button => button.addEventListener('click', startDonationSignIn));
+document.querySelector('#menu-export-backup')?.addEventListener('click', downloadDonationBackup);
 (async function initializeDonationLog() {
   try {
     await restoreDonationSignIn();
@@ -1209,6 +1257,7 @@ document.querySelectorAll('.connect-google').forEach(button => button.addEventLi
     setConnectionStatus(error.message);
   }
   setMenuSignInVisible(!savedSession());
+  setMenuBackupVisible(!!savedSession());
   if (!savedSession()) {
     visitsLoadState='error';
     visitsLoadError='Sign in to Donation Log to load your private visits.';
